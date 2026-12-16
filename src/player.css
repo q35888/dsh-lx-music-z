@@ -1,0 +1,59 @@
+.lxnp {
+  --lx-ink: var(--dsw-alias-label-primary, #23262d);
+  --lx-sub: var(--dsw-alias-label-secondary, #616771);
+  --lx-bg: var(--dsw-alias-bg-layer-1, #fff);
+  --lx-border: var(--dsw-alias-border-l1, #dce0e7);
+  --lx-blue: var(--dsw-alias-brand-primary, #356bda);
+  --lx-wash: color-mix(in srgb, var(--lx-ink) 6%, transparent);
+  color: var(--lx-sub);
+  font: 12px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-app-region: no-drag;
+  font-variant-numeric: tabular-nums;
+}
+.lxnp, .lxnp * { box-sizing: border-box; }
+.lxnp svg { flex: none; }
+.lxnp button {
+  appearance: none; padding: 0; margin: 0; border: 0; background: transparent;
+  display: inline-flex; justify-content: center; align-items: center; flex: none;
+  color: inherit; font: inherit; text-align: left; height: 26px; min-width: 26px;
+  border-radius: 8px; cursor: pointer; touch-action: manipulation;
+}
+.lxnp button:not(:disabled):hover { background: var(--lx-wash); color: var(--lx-ink); }
+.lxnp button:not(:disabled):active { background: color-mix(in srgb, var(--lx-ink) 10%, transparent); }
+.lxnp button:disabled { opacity: .48; cursor: default; }
+.lxnp :focus-visible { outline: 2px solid var(--lx-blue); outline-offset: 1px; }
+.lxnp-clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lxnp-entry { display: flex; align-items: center; align-self: center; }
+.lxnp-entry button { width: 25px; min-width: 25px; height: 24px; border-radius: 7px; }
+.lxnp-entry button[aria-expanded=true] { background: var(--lx-wash); color: var(--lx-ink); }
+.lxnp-root {
+  container: lxnp / inline-size;
+  width: calc(100% - 2 * var(--dsh-composer-side-clearance, 16px));
+  max-width: var(--dsh-composer-card-max-width, 100%);
+  margin: 0 auto;
+  min-width: 0;
+  padding: 0 10px 4px;
+}
+.lxnp-row, .lxnp-controls { display: flex; align-items: center; min-width: 0; }
+.lxnp-row { height: 26px; gap: 6px; }
+.lxnp-row .lxnp-song { flex: 0 1 auto; min-width: 0; max-width: 100%; gap: 5px; padding: 0 4px; }
+.lxnp-row[data-caption=true] .lxnp-song { max-width: min(29%, 16em); flex-shrink: 0; }
+.lxnp-dot { opacity: .7; }
+.lxnp-caption { flex: 1 1 auto; }
+/* 保持整行高度不变，鼠标经过时才占用右侧空间。 */
+.lxnp-extra { display: none; margin-left: auto; flex: none; align-items: center; gap: 9px; }
+.lxnp-row:focus-within .lxnp-extra { display: flex; }
+@media (hover: hover) { .lxnp-row:hover .lxnp-extra { display: flex; } }
+.lxnp-meter { white-space: pre; font-size: 11px; }
+.lxnp-controls { position: relative; flex: none; }
+.lxnp-fault { position: absolute; right: 0; bottom: 100%; padding: 3px 6px; background: var(--lx-bg); white-space: nowrap; }
+@container lxnp (width < 425px) { .lxnp-end { display: none; } }
+@container lxnp (width < 330px) { .lxnp-meter { display: none; } }
+@container lxnp (width < 230px) {
+  .lxnp-row { gap: 2px; }
+  .lxnp-song svg { display: none; }
+}
+@media (prefers-color-scheme: dark) {
+  .lxnp { --lx-ink: var(--dsw-alias-label-primary, #ececec); --lx-sub: var(--dsw-alias-label-secondary, #babcc3); --lx-bg: var(--dsw-alias-bg-layer-1, #28282c); --lx-border: var(--dsw-alias-border-l1, #48484f); }
+}

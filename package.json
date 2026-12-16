@@ -1,0 +1,25 @@
+{
+  "name": "dsh-lx-music",
+  "version": "0.2.0",
+  "description": "LX Music · 实时歌词、搜歌点播与我的收藏。",
+  "type": "module",
+  "private": true,
+  "engines": { "dsh": ">=0.3.0-rc.2", "node": ">=22.13" },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": ["index.js", "client.js", "icon.svg", "locale", "cordis.patch.yml", "src", "scripts", "README.md"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": { "platform": "web", "immediately": true, "inject": ["@deepseek-ai/dsh-client-ui-conversation"] }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "verify": "npm run build && npm test && node --check client.js"
+  },
+  "devDependencies": { "esbuild": "0.25.12" }
+}

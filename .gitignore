@@ -1,0 +1,5 @@
+node_modules/
+AGENTS.md
+.DS_Store
+*.log
+*.tmp
