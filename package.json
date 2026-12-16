@@ -1,25 +1,60 @@
 {
   "name": "dsh-lx-music",
   "version": "0.2.0",
-  "description": "LX Music · 实时歌词、搜歌点播与我的收藏。",
+  "description": "LX 音乐 Z · 联动本机 LX Music 桌面版：仅播放时显示的输入框上方实时单行歌词、搜歌点播、只读收藏与同步歌词浮层。",
   "type": "module",
   "private": true,
-  "engines": { "dsh": ">=0.3.0-rc.2", "node": ">=22.13" },
+  "engines": {
+    "dsh": ">=0.3.0-rc.2",
+    "node": ">=22.13"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
     "./icon": "./icon.svg",
     "./locale/*.json": "./locale/*.json"
   },
-  "files": ["index.js", "client.js", "icon.svg", "locale", "cordis.patch.yml", "src", "scripts", "README.md"],
+  "files": [
+    "index.js",
+    "client.js",
+    "icon.svg",
+    "locale",
+    "cordis.patch.yml",
+    "src",
+    "scripts",
+    "README.md",
+    "assets",
+    "screenshots.json",
+    "LICENSE"
+  ],
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
-    "client": { "platform": "web", "immediately": true, "inject": ["@deepseek-ai/dsh-client-ui-conversation"] }
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
   },
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.mjs",
     "verify": "npm run build && npm test && node --check client.js"
   },
-  "devDependencies": { "esbuild": "0.25.12" }
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  },
+  "license": "MIT",
+  "author": "q35888",
+  "homepage": "https://github.com/q35888/dsh-lx-music-z#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/q35888/dsh-lx-music-z.git"
+  },
+  "bugs": {
+    "url": "https://github.com/q35888/dsh-lx-music-z/issues"
+  }
 }
