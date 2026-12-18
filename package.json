@@ -1,9 +1,20 @@
 {
-  "name": "dsh-lx-music",
-  "version": "0.2.0",
+  "name": "dsh-lx-music-z",
+  "version": "0.3.0",
   "description": "LX 音乐 Z · 联动本机 LX Music 桌面版：仅播放时显示的输入框上方实时单行歌词、搜歌点播、只读收藏与同步歌词浮层。",
   "type": "module",
-  "private": true,
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "lx-music",
+    "lyrics",
+    "music"
+  ],
   "engines": {
     "dsh": ">=0.3.0-rc.2",
     "node": ">=22.13"
@@ -42,7 +53,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.mjs",
-    "verify": "npm run build && npm test && node --check client.js"
+    "verify": "npm run build && npm test && node --check client.js",
+    "prepublishOnly": "npm run verify"
   },
   "devDependencies": {
     "esbuild": "0.25.12"

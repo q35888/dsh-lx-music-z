@@ -18,7 +18,12 @@ function setPanel(next, restoreFocus = false) {
   const trigger = panel?.trigger
   panel = next
   for (const notify of subscribers) notify()
-  if (restoreFocus && trigger?.isConnected) trigger.focus({ preventScroll: true })
+  if (restoreFocus) {
+    const target = trigger?.isConnected
+      ? trigger
+      : (typeof document !== 'undefined' ? document.querySelector?.('.lxnp-entry [data-lx-trigger]') : null)
+    target?.focus?.({ preventScroll: true })
+  }
 }
 function toggle(trigger, tab) {
   if (panel && (tab === 'search' || panel.tab === tab)) setPanel(null)
@@ -68,6 +73,19 @@ function Overlay() {
 
 export const inject = ['slots']
 export function apply(ctx) {
+  if (ctx.effect && typeof window !== 'undefined' && typeof document !== 'undefined' && window.addEventListener && document.addEventListener) {
+    ctx.effect(() => {
+      const retry = () => {
+        if (document.visibilityState !== 'hidden') player.reconnect()
+      }
+      window.addEventListener('focus', retry)
+      document.addEventListener('visibilitychange', retry)
+      return () => {
+        window.removeEventListener('focus', retry)
+        document.removeEventListener('visibilitychange', retry)
+      }
+    })
+  }
   for (const [name, id, order, component] of [
     ['conversation.input.dock', 'lx-music.now-playing', 40, NowPlaying],
     ['conversation.composer.dock', 'lx-music.entry', -1000, Launcher],

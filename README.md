@@ -49,7 +49,8 @@ DeepSeek Harness 桌面端本地插件，连接本机运行中的 [LX Music 桌�
 2. 安装插件：
 
 ```bash
-dsh plugin add github:q35888/dsh-lx-music-z
+dsh plugin add dsh-lx-music-z
+# 或从 GitHub 安装：dsh plugin add github:q35888/dsh-lx-music-z
 ```
 
 或克隆仓库后在 DeepSeek Harness 桌面端「插件」页添加本地目录并启用：

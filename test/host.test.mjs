@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, realpathSync, unlinkSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -107,7 +107,7 @@ test('离线、超时和异常响应均以中文报错，不泄露原始错误',
 
 test('点播与稍后播放只向指定 LX 应用传递编码后的白名单字段，不启动真实进程', async () => {
   const calls = []
-  const route = createRoute({ open: async (...args) => { calls.push(args) } })
+  const route = createRoute({ open: async (...args) => { calls.push(args) }, probe: async () => true })
   for (const playLater of [false, true]) {
     const body = { ...song, name: '枫 & 再见？#', playLater }
     const result = await call(route, '/play', { method: 'POST', body, type: 'application/json; charset=utf-8' })
@@ -123,7 +123,7 @@ test('点播与稍后播放只向指定 LX 应用传递编码后的白名单字�
 
 test('无效 JSON、超限、错误类型、无关字段及非法曲目信息不会交给 LX', async () => {
   let attempts = 0
-  const route = createRoute({ open: async () => { attempts++; throw new Error('open failed') } })
+  const route = createRoute({ open: async () => { attempts++; throw new Error('open failed') }, probe: async () => true })
   const valid = { ...song, playLater: false }
   const play = (body, type) => call(route, '/play', { method: 'POST', body, type })
   for (const body of ['{', 'null', '[]', {}, song, { ...valid, url: 'other:' }, { ...valid, name: ' ' },
@@ -155,6 +155,7 @@ test('携带 QQ 曲目元数据时立即点播直发 lxmusic://music/play，收�
   const route = createRoute({
     dbPath,
     open: async (...args) => { calls.push(args) },
+    probe: async () => true,
     request: async url => {
       assert.equal(new URL(url).origin + new URL(url).pathname, 'https://c.y.qq.com/soso/fcgi-bin/client_search_cp')
       return Response.json({ code: 0, data: { song: { list: [{
@@ -195,4 +196,165 @@ test('携带 QQ 曲目元数据时立即点播直发 lxmusic://music/play，收�
   // 非法 tx 字段必须拒绝
   const badTx = await call(route, '/play', { method: 'POST', body: { ...song, playLater: false, tx: { songmid: 'bad mid!', strMediaMid: '004' } } })
   assert.equal(badTx.status, 400)
+})
+
+test('LX 未启动时点播先后台拉起并等待开放 API 就绪后再发深链，超时返回 503', async () => {
+  const calls = []
+  let checks = 0
+  const route = createRoute({
+    open: async (...args) => { calls.push(args) },
+    probe: async () => {
+      checks++
+      return checks >= 3
+    },
+    sleep: async () => {},
+    readyPollMs: 1,
+    readyTimeoutMs: 500,
+  })
+  const res = await call(route, '/play', { method: 'POST', body: { ...song, playLater: false } })
+  assert.deepEqual(res, { status: 200, data: { ok: true, launched: true } })
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[0][1], ['-g', '-b', 'cn.toside.music.desktop'])
+  assert.deepEqual(calls[1][1].slice(0, 3), ['-g', '-b', 'cn.toside.music.desktop'])
+  assert.match(calls[1][1][3], /^lxmusic:\/\/music\/searchPlay\?data=/)
+
+  const timeoutCalls = []
+  const timeoutRoute = createRoute({
+    open: async (...args) => { timeoutCalls.push(args) },
+    probe: async () => false,
+    sleep: async () => new Promise(resolve => setTimeout(resolve, 5)),
+    readyPollMs: 5,
+    readyTimeoutMs: 15,
+  })
+  const timeoutRes = await call(timeoutRoute, '/play', { method: 'POST', body: { ...song, playLater: false } })
+  assert.equal(timeoutRes.status, 503)
+  assert.equal(timeoutCalls.length, 1)
+})
+
+test('POST /launch 校验参数，支持拉起 LX 并按需恢复播放', async () => {
+  const calls = []
+  const lxHits = []
+  let checks = 0
+  const route = createRoute({
+    open: async (...args) => { calls.push(args) },
+    probe: async () => (++checks >= 2),
+    lxFetch: async (url, init) => { lxHits.push({ url, init }); return { ok: true } },
+    sleep: async () => {},
+  })
+  assert.equal((await call(route, '/launch', { method: 'GET' })).status, 405)
+  assert.equal((await call(route, '/launch', { method: 'POST', body: {}, type: 'text/plain' })).status, 415)
+  assert.equal((await call(route, '/launch', { method: 'POST', body: { play: 1 } })).status, 400)
+  assert.equal((await call(route, '/launch', { method: 'POST', body: { extra: true } })).status, 400)
+
+  const launched = await call(route, '/launch', { method: 'POST', body: { play: true } })
+  assert.deepEqual(launched, { status: 200, data: { ok: true, launched: true } })
+  assert.equal(calls.length, 1)
+  assert.deepEqual(calls[0][1], ['-g', '-b', 'cn.toside.music.desktop'])
+  assert.equal(lxHits.length, 1)
+  assert.equal(lxHits[0].url, 'http://127.0.0.1:23330/play')
+
+  const already = await call(route, '/launch', { method: 'POST', body: { play: false } })
+  assert.deepEqual(already, { status: 200, data: { ok: true } })
+  assert.equal(calls.length, 1)
+  assert.equal(lxHits.length, 1)
+})
+
+test('元数据清洗支持数字 HTML 实体与空白归一化，搜索透传 128k/320k/flac 多音质', async () => {
+  const route = createRoute({
+    request: async () => Response.json({
+      code: 0,
+      data: {
+        song: {
+          list: [{
+            songname: '晴天&#40;Live&#41;\t',
+            albumname: '叶惠美\n精选',
+            singer: [{ name: '周杰伦' }, { name: 'A&#38;B' }],
+            interval: 269,
+            songmid: '0039MnYb0qxYhV',
+            strMediaMid: '0039MnYb0qxYhV',
+            albummid: '000MkMni19ClKG',
+            size128: 4194304,
+            size320: 10485760,
+            sizeflac: 31457280,
+          }],
+        },
+      },
+    }),
+  })
+  const res = await call(route, '/search?q=晴天')
+  assert.equal(res.status, 200)
+  assert.equal(res.data.songs.length, 1)
+  assert.equal(res.data.songs[0].name, '晴天(Live)')
+  assert.equal(res.data.songs[0].singer, '周杰伦、A&B')
+  assert.equal(res.data.songs[0].albumName, '叶惠美 精选')
+  assert.deepEqual(res.data.songs[0].tx.types, [
+    { type: '128k', size: '4.00MB' },
+    { type: '320k', size: '10.00MB' },
+    { type: 'flac', size: '30.00MB' },
+  ])
+})
+
+test('非 QQ 源收藏（kw/mg/kg）透传 lx 元数据并直发 lxmusic://music/play，非法字段返回 400', async t => {
+  const dbPath = join(realpathSync(tmpdir()), `dsh-lx-multi-${randomUUID()}.db`)
+  t.after(() => { if (existsSync(dbPath) && realpathSync(dbPath) === dbPath) unlinkSync(dbPath) })
+  const db = new DatabaseSync(dbPath)
+  try {
+    db.exec(`CREATE TABLE my_list_music_info(id TEXT, listId TEXT, name TEXT, singer TEXT, interval TEXT, meta TEXT);
+      CREATE TABLE my_list_music_info_order(listId TEXT, musicInfoId TEXT, "order" INTEGER);
+      INSERT INTO my_list_music_info VALUES
+        ('mg_1140505222','love','圣诞星','周杰伦','03:02','{"songId":"1140505222","albumName":"圣诞星","picUrl":"http://d.musicapp.migu.cn/cover.webp","qualitys":[{"type":"128k","size":"2.79 MiB"},{"type":"flac","size":"18.93 MiB"}],"albumId":"1140505221","copyrightId":"60054704965","lrcUrl":"https://d.musicapp.migu.cn/lrc"}'),
+        ('kw_270878947','love','年少的你啊','浩然H.R','03:00','{"songId":270878947,"albumName":"年少的你啊","picUrl":"http://img1.kuwo.cn/a.jpg","qualitys":[{"type":"128k","size":"2.76MB"},{"type":"320k","size":"6.9MB"}],"albumId":37150117}'),
+        ('kg_555_abc123','love','稻香','周杰伦','03:43','{"songId":"555","albumName":"魔杰座","hash":"abc123","qualitys":[{"type":"128k","size":"3.4MB","hash":"h128"}]}');
+      INSERT INTO my_list_music_info_order VALUES ('love','mg_1140505222',0),('love','kw_270878947',1),('love','kg_555_abc123',2);`)
+  } finally { db.close() }
+
+  const calls = []
+  const route = createRoute({ dbPath, open: async (...args) => { calls.push(args) }, probe: async () => true })
+  const fav = await call(route, '/favorites')
+  assert.equal(fav.status, 200)
+  assert.equal(fav.data.songs[0].lx.source, 'mg')
+  assert.equal(fav.data.songs[0].lx.copyrightId, '60054704965')
+  assert.equal(fav.data.songs[1].lx.source, 'kw')
+  assert.equal(fav.data.songs[1].lx.songmid, '270878947')
+  assert.equal(fav.data.songs[2].lx.source, 'kg')
+  assert.equal(fav.data.songs[2].lx.hash, 'abc123')
+
+  for (const item of fav.data.songs) {
+    const res = await call(route, '/play', { method: 'POST', body: { ...item, playLater: false } })
+    assert.equal(res.status, 200)
+    const deeplink = calls.at(-1)[1][3]
+    assert.match(deeplink, /^lxmusic:\/\/music\/play\?data=/)
+    const sent = JSON.parse(decodeURIComponent(deeplink.split('?data=')[1]))
+    assert.equal(sent.source, item.lx.source)
+    assert.equal(sent.songmid, item.lx.songmid)
+  }
+  assert.equal(calls.length, 3)
+
+  for (const badLx of [
+    { source: 'local', songmid: '1', types: [{ type: '128k', size: '1MB' }] },
+    { source: 'mg', songmid: '1', types: [{ type: '128k', size: '1MB' }] },
+    { source: 'kg', songmid: '1', hash: 'abc', types: [{ type: '128k', size: '1MB' }] },
+    { source: 'kw', songmid: 'bad id!', types: [{ type: '128k', size: '1MB' }] },
+  ]) {
+    assert.equal((await call(route, '/play', { method: 'POST', body: { ...song, playLater: false, lx: badLx } })).status, 400)
+  }
+})
+
+test('LX 配置明确关闭 openAPI.enable 时冷启动快速返回 503，不拉起应用也不空等轮询', async t => {
+  const configPath = join(realpathSync(tmpdir()), `dsh-lx-cfg-${randomUUID()}.json`)
+  writeFileSync(configPath, JSON.stringify({ setting: { 'openAPI.enable': false } }))
+  t.after(() => { if (existsSync(configPath) && realpathSync(configPath) === configPath) unlinkSync(configPath) })
+
+  let opens = 0
+  const route = createRoute({
+    configPath,
+    open: async () => { opens++ },
+    probe: async () => false,
+  })
+  const resPlay = await call(route, '/play', { method: 'POST', body: { ...song, playLater: false } })
+  assert.equal(resPlay.status, 503)
+  assert.match(resPlay.data.error, /开放 API/)
+  const resLaunch = await call(route, '/launch', { method: 'POST', body: { play: true } })
+  assert.equal(resLaunch.status, 503)
+  assert.equal(opens, 0)
 })

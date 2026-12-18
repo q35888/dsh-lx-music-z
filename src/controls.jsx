@@ -16,7 +16,7 @@ export function Icon({ name, size = 16, fill = false }) {
     stroke="currentColor" strokeWidth={solid ? 0.7 : 1.8} strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>
 }
 
-export function Transport({ track, compact = false }) {
+export function Transport({ track, compact = false, onLaunch }) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -25,61 +25,102 @@ export function Transport({ track, compact = false }) {
     return () => clearTimeout(timer)
   }, [failed])
   const playing = track?.status === 'playing'
-  const actions = [['prev', '上一首'], playing ? ['pause', '暂停'] : ['play', '继续播放'], ['next', '下一首']]
+  const playLabel = track ? (playing ? '暂停' : '继续播放') : '启动 LX 并播放'
+  const actions = [['prev', '上一首'], playing ? ['pause', '暂停'] : ['play', playLabel], ['next', '下一首']]
   async function run(action) {
     if (busy) return
     setBusy(true)
-    try { await control(action) } catch { setFailed(true) } finally { setBusy(false) }
+    try {
+      if (!track && action === 'play' && onLaunch) await onLaunch()
+      else await control(action)
+    } catch {
+      if (track || action !== 'play' || !onLaunch) setFailed(true)
+    } finally { setBusy(false) }
   }
   return <div className="lxnp-controls">
     {failed && <span className="lxnp-fault" role="alert">操作失败</span>}
     {actions.map(([key, label]) => <button key={key} type="button" title={label} aria-label={label}
-      disabled={!track || busy} onClick={() => run(key)}><Icon name={key} size={compact ? 15 : 18}/></button>)}
+      disabled={busy || (!track && (key !== 'play' || !onLaunch))} onClick={() => run(key)}><Icon name={key} size={compact ? 15 : 18}/></button>)}
   </div>
 }
 
 function Position({ track }) {
   const [draft, setDraft] = useState(null)
+  const [pending, setPending] = useState(null)
   const [failed, setFailed] = useState(false)
   const { duration, progress } = track
-  const position = Math.min(draft ?? progress, duration)
+  useEffect(() => {
+    if (!failed) return
+    const timer = setTimeout(() => setFailed(false), 2500)
+    return () => clearTimeout(timer)
+  }, [failed])
+  // 提交 seek 后短时保持目标进度，等待 LX SSE 推回新进度，避免滑块闪回旧位置。
+  useEffect(() => {
+    if (pending == null) return
+    if (Math.abs(progress - pending) <= 2) {
+      setPending(null)
+      return
+    }
+    const timer = setTimeout(() => setPending(null), 1200)
+    return () => clearTimeout(timer)
+  }, [progress, pending])
+  const position = Math.min(draft ?? pending ?? progress, duration)
   // 拖动过程中只预览，释放或键盘调整后才通知 LX。
   async function commit(e) {
     const seconds = Number(e.currentTarget.value)
+    setDraft(null)
+    setPending(seconds)
     setFailed(false)
-    try { await control('seek', fetch, seconds) } catch { setFailed(true) } finally { setDraft(null) }
+    try { await control('seek', fetch, seconds) } catch { setPending(null); setFailed(true) }
   }
   return <div className="lxnp-seek">
     <span>{failed ? '失败' : formatTime(position)}</span>
     <input type="range" min="0" max={duration} value={position} aria-label="播放进度" aria-valuetext={formatTime(position)}
+      onPointerDown={e => e.currentTarget.setPointerCapture?.(e.pointerId)}
       onChange={e => setDraft(Number(e.target.value))} onPointerUp={commit} onPointerCancel={() => setDraft(null)}
-      onKeyUp={e => { if (draft != null) commit(e) }} onBlur={() => setDraft(null)} />
+      onKeyUp={e => { if (draft != null) commit(e) }} onBlur={e => { if (draft != null) commit(e) }} />
     <span>{formatTime(duration)}</span>
   </div>
 }
 
-export function PlayerFooter({ track, onLyrics }) {
+export function PlayerFooter({ track, onLyrics, onLaunch }) {
   const [message, setMessage] = useState('')
+  const [launching, setLaunching] = useState(false)
   useEffect(() => { setMessage('') }, [track?.name, track?.singer, track?.collect])
+  useEffect(() => { if (track) { setLaunching(false); setMessage('') } }, [Boolean(track)])
   useEffect(() => {
     if (!message) return
     const timer = setTimeout(() => setMessage(''), 2500)
     return () => clearTimeout(timer)
   }, [message])
-  const favorite = track?.collect
-  const label = favorite ? '已在 LX 收藏' : '加入 LX 收藏'
+  const favorite = Boolean(track?.collect)
+  const label = favorite ? '移出 LX 收藏' : '加入 LX 收藏'
+  async function launchAndPlay() {
+    if (!onLaunch || launching) return
+    setLaunching(true)
+    setMessage('')
+    try {
+      await onLaunch()
+    } catch (err) {
+      setMessage(err?.message || '启动 LX 失败')
+    } finally {
+      setLaunching(false)
+    }
+  }
   return <footer className="lxnp-footer">
     <div className="lxnp-current">
       <button type="button" className="lxnp-meta" onClick={onLyrics} disabled={!track?.name} title="查看同步歌词">
         <strong className="lxnp-clip">{track?.name || (track ? '暂无播放' : '未连接 LX')}</strong>
-        <span className="lxnp-clip">{message || (track ? [track.status === 'paused' ? '已暂停' : '', track.singer].filter(Boolean).join(' · ') : '请打开 LX 并启用开放 API')}</span>
+        <span className="lxnp-clip">{launching ? '正在启动 LX…' : (message || (track ? [track.status === 'paused' ? '已暂停' : '', track.singer].filter(Boolean).join(' · ') : '点播放或选歌将自动启动 LX'))}</span>
       </button>
-      {track?.name && <button type="button" className="lxnp-like" aria-label={label} title={label} disabled={favorite || !!message}
+      {track?.name && <button type="button" className="lxnp-like" aria-label={label} title={label} disabled={!!message}
         aria-pressed={favorite} onClick={async () => {
-          setMessage('正在收藏…')
-          try { await control('collect') } catch { setMessage('收藏失败，请重试') }
+          const removing = favorite
+          setMessage(removing ? '正在移出收藏…' : '正在收藏…')
+          try { await control(removing ? 'uncollect' : 'collect') }
+          catch { setMessage(removing ? '移出收藏失败，请重试' : '收藏失败，请重试') }
         }}><Icon name="heart" fill={favorite} size={17}/></button>}
-      <Transport track={track}/>
+      <Transport track={track} onLaunch={onLaunch ? launchAndPlay : undefined}/>
     </div>
     {track?.duration > 0 && <Position key={track.name + track.singer} track={track}/>}
   </footer>

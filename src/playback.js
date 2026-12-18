@@ -1,6 +1,13 @@
 const base = 'http://127.0.0.1:23330/'
 const fields = ['status', 'name', 'singer', 'duration', 'progress', 'lyric', 'lyricLineText', 'collect']
-const actions = new Map([['prev', 'skip-prev'], ['pause', 'pause'], ['next', 'skip-next'], ['play', 'play'], ['collect', 'collect']])
+const actions = new Map([
+  ['prev', 'skip-prev'],
+  ['pause', 'pause'],
+  ['next', 'skip-next'],
+  ['play', 'play'],
+  ['collect', 'collect'],
+  ['uncollect', 'uncollect'],
+])
 const second = n => Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
 const pad = n => String(n).padStart(2, '0')
 
@@ -81,9 +88,10 @@ export function createPlayer(Stream, hostname, protocol) {
     if (key === 'lyricLineText') key = 'line'
     if (state[key] === value) return
     if (key === 'name' && state.name) {
-      publish({ ...empty(), status: state.status, name: value })
+      // LX 切歌广播顺序为 collect -> name -> singer，切歌清理旧歌词与进度时需保留新的 collect 状态。
+      publish({ ...empty(), status: state.status, name: value, collect: state.collect })
     } else if (key === 'singer' && state.singer) {
-      publish({ ...state, singer: value, lines: [], line: '', collect: false })
+      publish({ ...state, singer: value, lines: [], line: '' })
     } else publish({ ...state, [key]: value })
   }
 
@@ -113,6 +121,13 @@ export function createPlayer(Stream, hostname, protocol) {
     // 状态行只关心正在播放的曲目；主动打开的面板还需要暂停时的上下文。
     getSnapshot: () => state.status === 'playing' && state.name ? state : null,
     getTrack: () => state.status ? state : null,
+    reconnect() {
+      if (!allowed || !Stream || !listeners.size || stream) return
+      clearTimeout(timer)
+      timer = null
+      retry = 1000
+      connect()
+    },
     subscribe(notify) {
       listeners.add(notify)
       if (listeners.size === 1) connect()

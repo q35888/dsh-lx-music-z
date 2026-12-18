@@ -45,7 +45,11 @@
   padding: calc(50cqh - 18px) 18px; scrollbar-width: none;
   mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent);
 }
-.lxnp-lyrics > div { line-height: 23px; padding-block: 7px; overflow-wrap: anywhere; }
+.lxnp-lyrics > button {
+  display: block; width: 100%; height: auto; min-width: 0;
+  text-align: center; line-height: 23px; padding: 7px 8px; border-radius: 8px;
+  overflow-wrap: anywhere;
+}
 .lxnp-lyrics [aria-current=true] { color: var(--lx-ink); font-size: 16px; font-weight: 600; }
 .lxnp-footer { margin: 0 14px; padding: 9px 0 11px; border-top: 1px solid var(--lx-border); }
 .lxnp-current { gap: 7px; }
@@ -55,6 +59,7 @@
 .lxnp-current .lxnp-controls button:nth-of-type(2) { border-radius: 50%; color: var(--lx-bg); background: var(--lx-ink); width: 33px; height: 33px; }
 .lxnp-current .lxnp-controls button:nth-of-type(2):hover { opacity: .8; }
 .lxnp-current .lxnp-like[aria-pressed=true] { color: var(--dsw-alias-state-error-primary, #d45863); opacity: 1; }
+.lxnp-current .lxnp-like[aria-pressed=true]:not(:disabled):hover { color: var(--dsw-alias-state-error-primary, #d45863); }
 .lxnp-seek { margin: 4px 3px 0; gap: 9px; color: var(--lx-sub); font-size: 11px; }
 .lxnp-seek input { padding: 0; margin: 0; cursor: pointer; accent-color: var(--lx-ink); min-width: 0; flex: 1; height: 16px; }
 @container lxboard (width < 325px) {
